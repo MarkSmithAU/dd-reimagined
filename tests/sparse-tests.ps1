@@ -365,6 +365,15 @@ try {
         $r2 = Run "if=z-$name-out.img.xz of=z-$name-out.img bs=1M status=none"
         Check "... gives exactly the sparse read of the uncompressed image" ((Hash "z-$name-out.img") -eq (Hash "$name.out"))
     }
+    # --io-stats: what was read at the device adds up, read ahead or not, with --fit
+    foreach ($a in @('bs=64K', 'bs=1M --fit', 'bs=1M conv=noerror', 'bs=4K iflag=fullblock')) {
+        $r = Run "if=mbr-ext4.img of=/dev/null $a --sparse-read --io-stats"
+        Check "--io-stats, $($a): in use read once, nothing twice, nothing missed" ($r.Code -eq 0 -and
+            $r.Err -match 'io-stats: check passed' -and $r.Err -match ' 0 bytes \(0 B\) twice') $r.Err
+    }
+    $r = Run "if=z-mbr-ext4.img.xz of=/dev/null bs=1M --sparse-read --io-stats"
+    Check '--io-stats on a compressed input says it cannot count' ($r.Code -eq 0 -and $r.Err -match 'io-stats: a compressed input') $r.Err
+
     $info = Fixture 'mbr-ext4'
     $b = Blocks 'mbr-ext4.img' 'z-mbr-ext4-out.img' $info ([long]$info.offset)
     Check 'the compressed MBR image: table and gap identical; the partition''s free space and what follows it zeroed' ($b.Bad -eq 0 -and $b.Outside -eq 0 -and $b.Kept -eq 0 -and $b.Zeroed -gt (FreeBlocks $info) * 0.9) ($b | Out-String)

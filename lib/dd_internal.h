@@ -47,6 +47,12 @@ typedef struct dd_endpoint {
 
     uint8_t *bounce;
 
+    /* if set, called after every read of the file or device (not of a
+       decompressed stream): where, how much was asked and given, and the
+       QueryPerformanceCounter ticks it took */
+    void   (*on_read)(void *ctx, int64_t off, DWORD len, DWORD got, int64_t ticks);
+    void    *on_read_ctx;
+
     /* EP_BLOCK identity */
     bool     is_volume;
     bool     whole_disk;

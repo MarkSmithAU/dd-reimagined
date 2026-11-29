@@ -247,6 +247,9 @@ static void usage(void)
            L"                  so nothing can change them during the copy.  They stay\n"
            L"                  mounted.  Fails while programs have files open on them\n"
            L"  --keep-letters  leave the drive letters of locked volumes in place\n"
+           L"  --io-stats      report every read of if= at the device: commands, bytes,\n"
+           L"                  time, anything read twice and, with --sparse-read, free\n"
+           L"                  space read and space in use not read\n"
            L"  --layout        show the MBR or GPT partition table of if= (or id=) and exit\n"
            L"  --fit           copy if= (an image or a disk) only up to the end of its last\n"
            L"                  partition.  Writing, an image bigger than the disk can be\n"
@@ -674,6 +677,8 @@ int wmain(int argc, wchar_t **argv)
             opt.lock_input = true;
         } else if (wcscmp(a, L"--keep-letters") == 0) {
             opt.keep_letters = true;
+        } else if (wcscmp(a, L"--io-stats") == 0) {
+            opt.io_stats = true;
         } else if (wcscmp(a, L"--sparse-read") == 0) {
             opt.sparse_read = true;
         } else if (wcscmp(a, L"--allow-unclean") == 0) {

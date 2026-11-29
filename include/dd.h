@@ -96,6 +96,10 @@ typedef struct dd_options {
                                 input disk, while it is read, so nothing can
                                 change it during the copy.  The volumes stay
                                 mounted.  Fails while files on them are open. */
+    bool io_stats;           /* account for every read of the input at the
+                                device: commands, bytes, time, bytes read
+                                twice, and against the sparse map, free
+                                space read and space in use not read */
     bool keep_letters;       /* leave the drive letters of locked volumes in
                                 place; by default they are removed while the
                                 volumes are locked, so nothing can open them

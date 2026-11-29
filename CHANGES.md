@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 1.0.3 (2026-11-29)
 
 - **Sparse reading skips the space after the last partition.** No
   partition table points there, so `--sparse-read` now treats it as free
@@ -20,7 +20,14 @@
 - **`--fit` works with `conv=sparse`** when the output is a new image
   file, where skipped blocks read back as zeros. Into anything that keeps
   old data (a disk, `conv=notrunc`) it is refused.
+- **`--io-stats`** accounts for every read of the input at the device:
+  how many, how much, how long, anything read twice and, with
+  `--sparse-read`, how much free space was read across small gaps and
+  whether any space in use was missed. It ends with a check that the
+  bytes read add up.
 - dd-gui.exe:
+  - New defaults: *Only used space* and *Lock the source's volumes* are
+    ticked.
   - *Raw* and *Only used space* exclude each other: ticking one unticks
     the other.
   - With *Only used space*, an uncompressed image file is written as a

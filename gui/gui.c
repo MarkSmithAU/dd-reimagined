@@ -118,7 +118,7 @@ static const struct { const wchar_t *label; int64_t size; } block_sizes[] = {
     { L"4 MiB",     4194304 },
     { L"16 MiB",    16777216 },
 };
-#define DEFAULT_BLOCK_SIZE 3
+#define DEFAULT_BLOCK_SIZE 3        /* 1 MiB */
 
 /* The Input and Output lists, in their order */
 static const struct { const wchar_t *label; src src; } inputs[] = {
@@ -2178,6 +2178,8 @@ static void init_dialog(HWND dlg)
     SendDlgItemMessageW(dlg, IDC_SRCFILE, EM_SETCUEBANNER, TRUE, (LPARAM)L"Choose or drop the image file to read");
     CheckDlgButton(dlg, IDC_HASHES, BST_CHECKED);   /* Verify after starts unticked */
     CheckDlgButton(dlg, IDC_DELPARTIAL, BST_CHECKED);
+    CheckDlgButton(dlg, IDC_LOCKIN, BST_CHECKED);    /* the source cannot change while it is read */
+    CheckDlgButton(dlg, IDC_SPARSE, BST_CHECKED);    /* Only used space; Raw starts unticked */
     g.fs = malloc(sizeof *g.fs);    /* without it, the Sparse read column stays empty */
     g.cache = malloc(sizeof *g.cache);  /* without it, compressed images are not mapped early */
     set_rows();             /* Raw starts unticked: only the partitions are copied */

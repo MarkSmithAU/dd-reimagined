@@ -66,8 +66,9 @@ Reading:
   space treats as free, so ticking one unticks the other. Into an
   uncompressed image file, free space is left as holes in a sparse file
   (`conv=sparse`) rather than written.
-- *Lock the source's volumes* (`--lock-input`), for disk input, unticked
-  by default. A FAT card Windows has just written to may show as not
+- *Lock the source's volumes* (`--lock-input`), for disk input, ticked
+  by default, so nothing changes the source while it is read. Untick it
+  to read a disk whose volumes have files open. A FAT card Windows has just written to may show as not
   clean; locking makes Windows write its changes first, so it can be read
   sparsely.
 
@@ -106,8 +107,9 @@ afterwards, as dd.exe does by default (see
 
 1. Choose *Disk* and the disk as input, *Image file* and the file as
    output.
-2. Tick *Only used space* for a quick image of a mostly empty card,
-   *Lock the source's volumes* so nothing changes it meanwhile, and pick
+2. Tick *Only used space* for a quick image of a mostly empty card
+   (*Lock the source's volumes*, ticked already, keeps anything from
+   changing it meanwhile), and pick
    a compression level.
 3. Press *Start*. A progress bar, GNU-style transfer line (with the .xz
    size so far) and time left are shown; *Stop* ends the copy.

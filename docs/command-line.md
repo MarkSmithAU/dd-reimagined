@@ -132,6 +132,7 @@ Disks and safety ([disks-and-safety.md](disks-and-safety.md)):
 | `--force-dismount` | dismount output volumes despite open files, which their programs lose |
 | `--lock-input` | lock the volumes of `if=` (disk or volume) while reading; they stay mounted. Fails while files are open |
 | `--keep-letters` | do not remove locked volumes' drive letters (by default removed, then put back) |
+| `--io-stats` | report every read of `if=` at the device: reads, bytes, time, bytes read twice and, with `--sparse-read`, free space read and space in use missed; ends with a check that it adds up |
 
 Partitions, compression, hashes and sparse reading
 ([images.md](images.md)):

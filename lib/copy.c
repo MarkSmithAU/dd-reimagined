@@ -357,6 +357,106 @@ static DWORD read_block(job *j, uint8_t *buf, DWORD len, DWORD *got)
     return e;
 }
 
+/* ---- --io-stats -------------------------------------------------------- */
+
+/* Every read of the input at the device, set against the copied range
+   [start, end) and the sparse map.  Called on whichever thread reads; read
+   by the copying thread only once that thread has ended. */
+typedef struct io_audit {
+    const dd__fsmap *fsmap;
+    int64_t start, end;          /* the copy's range of the input */
+    int64_t reads, bytes, ticks;
+    int64_t hi;                  /* the end of the furthest read so far */
+    int64_t backward;            /* reads that began before an earlier one ended */
+    int64_t twice;               /* bytes read again */
+    int64_t used, free;          /* bytes read once in the range, by the map */
+    int64_t outside;             /* bytes read once outside the range */
+    int64_t small;               /* reads under 64 KiB */
+    int64_t max_ticks;
+} io_audit;
+
+static void audit_read(void *ctx, int64_t off, DWORD len, DWORD got, int64_t ticks)
+{
+    io_audit *a = ctx;
+    int64_t end = off + got, p;
+
+    (void)len;
+    a->reads++;
+    a->bytes += got;
+    a->ticks += ticks;
+    if (ticks > a->max_ticks)
+        a->max_ticks = ticks;
+    if (got < 65536)
+        a->small++;
+    p = off;
+    if (p < a->hi) {
+        a->backward++;
+        a->twice += (end < a->hi ? end : a->hi) - p;
+        p = a->hi;
+    }
+    while (p < end) {
+        int64_t n;
+        bool used = true;
+        if (p < a->start || p >= a->end) {
+            n = p < a->start ? (end < a->start ? end : a->start) - p : end - p;
+            a->outside += n;
+        } else {
+            int64_t lim = (end < a->end ? end : a->end) - p;
+            n = a->fsmap ? dd__fsmap_run(a->fsmap, p, lim, &used) : lim;
+            if (used)
+                a->used += n;
+            else
+                a->free += n;
+        }
+        p += n;
+    }
+    if (end > a->hi)
+        a->hi = end;
+}
+
+static void audit_report(job *j, const io_audit *a, int64_t end)
+{
+    wchar_t s1[32], s2[32], s3[32];
+    double secs = (double)a->ticks / (double)j->freq.QuadPart;
+    int64_t in_use = 0, p, missed;
+    bool ok;
+
+    for (p = a->start; p < end; ) {
+        bool used = true;
+        int64_t n = j->fsmap ? dd__fsmap_run(j->fsmap, p, end - p, &used) : end - p;
+        if (used)
+            in_use += n;
+        p += n;
+    }
+    missed = in_use - a->used;
+
+    dd_format_size(a->bytes, false, s1, 32);
+    dd__msg(j->cb, DD_MSG_INFO,
+            L"io-stats: %lld reads of the input, %lld bytes (%ls), %.1f s reading: %.1f MB/s while reading; "
+            L"per read %.0f KiB and %.2f ms on average, %.1f ms at most; %lld reads under 64 KiB",
+            (long long)a->reads, (long long)a->bytes, s1, secs, secs > 0 ? a->bytes / secs / 1e6 : 0.0,
+            a->reads ? a->bytes / 1024.0 / a->reads : 0.0, a->reads ? secs * 1000 / a->reads : 0.0,
+            a->max_ticks * 1000.0 / (double)j->freq.QuadPart, (long long)a->small);
+    dd_format_size(end - a->start, false, s1, 32);
+    dd_format_size(in_use, false, s2, 32);
+    dd_format_size(a->used, false, s3, 32);
+    dd__msg(j->cb, DD_MSG_INFO, L"io-stats: copied %lld bytes (%ls) of the input; %ls %lld bytes (%ls), read %lld bytes (%ls) of it",
+            (long long)(end - a->start), s1, j->fsmap ? L"in use by the map:" : L"all of it,",
+            (long long)in_use, s2, (long long)a->used, s3);
+    dd_format_size(a->free, false, s1, 32);
+    dd_format_size(a->twice, false, s2, 32);
+    dd__msg(j->cb, DD_MSG_INFO,
+            L"io-stats: also read: %lld bytes (%ls) of free space (gaps under %lu KiB read through), %lld bytes (%ls) twice "
+            L"(%lld reads went back), %lld bytes outside the copied range",
+            (long long)a->free, s1, SPARSE_GAP >> 10, (long long)a->twice, s2, (long long)a->backward, (long long)a->outside);
+    ok = missed == 0 && a->twice == 0 && a->bytes == a->used + a->free + a->twice + a->outside;
+    dd__msg(j->cb, ok ? DD_MSG_INFO : DD_MSG_WARNING,
+            L"io-stats: %ls: device bytes read = in use read + free read + read twice + outside (%lld = %lld + %lld + %lld + %lld); "
+            L"in use but not read: %lld bytes",
+            ok ? L"check passed" : L"CHECK FAILED", (long long)a->bytes, (long long)a->used, (long long)a->free,
+            (long long)a->twice, (long long)a->outside, (long long)missed);
+}
+
 /* ---- read-ahead -------------------------------------------------------- */
 
 /* A disk or file input is read by a thread of its own, a few blocks ahead,
@@ -1938,6 +2038,7 @@ static dd_result run_job(job *j)
 {
     const dd_options *opt = j->opt;
     int64_t skip_bytes, seek_bytes;
+    io_audit audit;
     dd_result res;
     bool out_is_file;
     DWORD e;
@@ -2060,7 +2161,22 @@ static dd_result run_job(job *j)
                       !(opt->conv & DD_CONV_NOTRUNC) && !(opt->oflags & DD_FLAG_APPEND);
 
     j->st->bytes_total = expected_total(j);
+    if (opt->io_stats) {
+        memset(&audit, 0, sizeof audit);
+        audit.fsmap = j->sparse_stream ? NULL : j->fsmap;
+        audit.start = audit.hi = j->in.pos;
+        audit.end = j->st->bytes_total >= 0 ? j->in.pos + j->st->bytes_total : INT64_MAX;
+        j->in.on_read = audit_read;
+        j->in.on_read_ctx = &audit;
+    }
     res = copy_loop(j);
+    if (opt->io_stats) {
+        j->in.on_read = NULL;
+        if (j->in.xz)
+            dd__msg(j->cb, DD_MSG_INFO, L"io-stats: a compressed input is read by its decoder, which is not counted");
+        else
+            audit_report(j, &audit, j->in.pos);
+    }
     if (j->fsmap && opt->status != DD_STATUS_NONE) {
         wchar_t a[DD_SIZE_EXACT_CHARS];
         dd_format_size_exact(j->st->bytes_unused, false, false, a, DD_SIZE_EXACT_CHARS);
