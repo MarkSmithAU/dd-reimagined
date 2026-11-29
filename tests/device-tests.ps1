@@ -1,15 +1,14 @@
-# Raw device tests for dd.exe.  Needs an elevated prompt.  Creates a 64 MB
+# Raw device tests for dd.exe.  Asks for elevation.  Creates a 64 MB
 # VHDX, attaches it, and only ever writes to that virtual disk.
 #   powershell -ExecutionPolicy Bypass -File tests\device-tests.ps1 [-DD build\dd.exe]
 param(
     [string]$DD = (Join-Path $PSScriptRoot '..\build\dd.exe')
 )
 
+. (Join-Path $PSScriptRoot 'admin.ps1')
+Enter-Admin $PSCommandPath $PSBoundParameters
+
 $ErrorActionPreference = 'Stop'
-$principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
-if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    Write-Error 'device-tests.ps1 needs an elevated prompt'
-}
 
 $DD = (Resolve-Path $DD).Path
 $work = Join-Path ([IO.Path]::GetTempPath()) ("dddev-" + [Guid]::NewGuid())
@@ -62,6 +61,7 @@ function Diskpart([string[]]$lines) {
     diskpart.exe /s $script | Out-Null
 }
 
+$autoplay = Suspend-AutoPlay
 try {
     Diskpart @(
         "create vdisk file=`"$vhd`" maximum=64 type=fixed",
@@ -267,6 +267,7 @@ try {
         Diskpart @("select vdisk file=`"$vhd`"", 'detach vdisk')
     } catch { }
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+    Resume-AutoPlay $autoplay
 }
 
 Write-Host ""

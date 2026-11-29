@@ -1,10 +1,13 @@
-# Partition table reading (--layout) and --fit.  Needs an elevated prompt.
+# Partition table reading (--layout) and --fit.  Asks for elevation.
 # Builds MBR and GPT images with diskpart on VHDXs, then writes them to
 # smaller and larger VHDXs.  Writes only to its own VHDXs.
 #   powershell -ExecutionPolicy Bypass -File tests\fit-tests.ps1 [-DD build\dd.exe]
 param(
     [string]$DD = (Join-Path $PSScriptRoot '..\build\dd.exe')
 )
+
+. (Join-Path $PSScriptRoot 'admin.ps1')
+Enter-Admin $PSCommandPath $PSBoundParameters
 
 $ErrorActionPreference = 'Stop'
 $DD = (Resolve-Path $DD).Path
@@ -99,6 +102,7 @@ function DataEnd([string]$layoutOut) {
     if ($layoutOut -match 'data ends at [^(]*\((\d+)\)') { [long]$Matches[1] } else { -1 }
 }
 
+$autoplay = Suspend-AutoPlay
 try {
     # --- an MBR image with an extended partition and two logical ones -------
     $s = New-Vhd 'mbrsrc' 64 @('convert mbr', 'create partition primary size=8',
@@ -288,6 +292,7 @@ try {
 } finally {
     foreach ($v in $vhds) { try { Diskpart @("select vdisk file=`"$v`"", 'detach vdisk') } catch { } }
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+    Resume-AutoPlay $autoplay
 }
 
 Write-Host ""

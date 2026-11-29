@@ -12,7 +12,7 @@
 #   5. puts them in tests\fixtures (replacing any there), saying which changed;
 #   6. deletes everything it downloaded or made on the way, whatever happens,
 #      including the record cygwin1.dll leaves of its folder in the registry.
-# Needs an elevated prompt (the NTFS images and sparse-device-tests use a
+# Asks for elevation (the NTFS images and sparse-device-tests use a
 # VHDX) and about 1 GB free in %TEMP%.  The ext images record when they were
 # made and a random UUID, so they always differ from the old ones.
 #   powershell -ExecutionPolicy Bypass -File tests\regenerate-fixtures.ps1 [-Site <Cygwin mirror>] [-NoReplace] [-KeepWork]
@@ -21,6 +21,9 @@ param(
     [switch]$NoReplace,             # make and check them, but leave tests\fixtures alone
     [switch]$KeepWork               # keep the work folder (Cygwin, staging), for a look afterwards
 )
+
+. (Join-Path $PSScriptRoot 'admin.ps1')
+Enter-Admin $PSCommandPath $PSBoundParameters
 
 # native programs report through exit codes, and some write notes to stderr
 # (vcvars64.bat: "'vswhere.exe' is not recognized"), which is not an error;
@@ -57,10 +60,6 @@ function Remove-Tree([string]$path) {
     if (Test-Path $path) { Write-Warning "could not delete all of $path; delete it by hand" }
 }
 
-$principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
-if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    Fail 'needs an elevated prompt: the NTFS images and sparse-device-tests use a VHDX'
-}
 $drive = (Get-Item ([IO.Path]::GetTempPath())).PSDrive
 if ($drive.Free -lt 1GB) { Fail ("needs about 1 GB free in {0}; {1:N0} MB is" -f [IO.Path]::GetTempPath(), ($drive.Free / 1MB)) }
 
@@ -83,6 +82,7 @@ function Remove-CygwinRecords {
 }
 
 New-Item -ItemType Directory $work, $stage | Out-Null
+$autoplay = Suspend-AutoPlay
 try {
     Step 'Building dd.exe'
     $log = Join-Path $work 'build.log'
@@ -193,4 +193,5 @@ try {
         try { Remove-CygwinRecords; Write-Host "removed Cygwin's registry record of it" }
         catch { Write-Warning "could not remove Cygwin's record of $work from $cygKey\Installations: $_" }
     }
+    Resume-AutoPlay $autoplay
 }

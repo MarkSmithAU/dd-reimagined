@@ -6,7 +6,7 @@
 # and attaches dist\ to it; run it locally only to try a release.
 # The version comes from include\dd_version.h.  The device and GUI suites
 # need an elevated prompt, so they are not run here: run tests\run-all.ps1
-# elevated before publishing.
+# (it asks for elevation) before publishing.
 #   powershell -ExecutionPolicy Bypass -File release.ps1 [-SkipTests]
 param([switch]$SkipTests)
 
@@ -95,4 +95,4 @@ $sums = foreach ($n in $bin, $src) {
 [IO.File]::WriteAllText("$dist\SHA256SUMS", ($sums -join "`n") + "`n")
 
 Get-ChildItem $dist | ForEach-Object { Write-Host ("{0,-40} {1,12:N0}" -f $_.Name, $_.Length) }
-Write-Host 'Before publishing, run tests\run-all.ps1 from an elevated prompt.'
+Write-Host 'Before publishing, run tests\run-all.ps1 (it asks for elevation).'

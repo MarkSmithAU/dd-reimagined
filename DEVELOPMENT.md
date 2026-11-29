@@ -149,8 +149,17 @@ Rules for the tests:
   `finally` blocks. Real disks are never written; gui-race-test hashes the
   first MiB of each, read-only, to prove it.
 - **At most 16 MB through the compressor.** Level 9 runs at about 7 MB/s.
-- **Elevation.** From an unelevated session use
-  `Start-Process powershell -Verb RunAs -Wait` with `run-all.ps1 -Log file`.
+- **Elevation.** The suites that attach VHDXs (device, fit, gui-fit,
+  gui-race, sparse-device, and the fixture scripts) and `run-all.ps1` call
+  `Enter-Admin` from `tests\admin.ps1`. Run from an unelevated prompt (an
+  editor's terminal), they ask for elevation once (UAC), run elevated in a
+  hidden window and show its output in the terminal as it comes, then exit
+  with its exit code. `run-all.ps1` asks once for all of them.
+- **AutoPlay.** While those suites run, `Suspend-AutoPlay` stops Windows'
+  Shell Hardware Detection service, which otherwise offers to format every
+  new volume; the `finally` block starts it again (only if the suite
+  stopped it). If a suite is killed outright it stays stopped:
+  `Start-Service ShellHWDetection`, or reboot.
 - **Leftovers.** Each suite works in `%TEMP%\dd<suite>-<GUID>` and deletes
   it; a killed suite can leave it with a VHDX attached. `clean.ps1`
   (elevated; `-WhatIf` lists actions) removes those folders, detaching
@@ -174,7 +183,7 @@ Rules for the tests:
    (`<version>.0`). Add a `## <version> (<date>)` section to CHANGES.md
    and update README.md's `Version <version>.` line.
 2. On a test machine, run `tests\regenerate-fixtures.ps1`, then
-   `tests\run-all.ps1`, elevated. GitHub's runners cannot run the device
+   `tests\run-all.ps1` (both ask for elevation). GitHub's runners cannot run the device
    and GUI suites and have no fixtures.
 3. Push, then publish a GitHub release tagged with the version (`v1.0.0`
    or `1.0.0`). `.github/workflows/release.yml` then:

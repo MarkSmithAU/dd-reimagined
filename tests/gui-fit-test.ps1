@@ -1,12 +1,15 @@
 # dd-gui.exe with an image bigger than the disk: the partition table is
-# shown, and the write goes ahead because the partitions fit.  Needs an
-# elevated prompt.  Uses its own VHDXs only.
+# shown, and the write goes ahead because the partitions fit.  Asks for
+# elevation.  Uses its own VHDXs only.
 #   powershell -ExecutionPolicy Bypass -File tests\gui-fit-test.ps1 [-Screenshot file.png]
 param(
     [string]$Gui = (Join-Path $PSScriptRoot '..\build\dd-gui.exe'),
     [string]$DD = (Join-Path $PSScriptRoot '..\build\dd.exe'),
     [string]$Screenshot = ''
 )
+
+. (Join-Path $PSScriptRoot 'admin.ps1')
+Enter-Admin $PSCommandPath $PSBoundParameters
 
 $ErrorActionPreference = 'Stop'
 $Gui = (Resolve-Path $Gui).Path
@@ -162,6 +165,7 @@ function Run-Copy([IntPtr]$dlg) {
 . (Join-Path $PSScriptRoot 'screenshot.ps1')
 
 $proc = $null
+$autoplay = Suspend-AutoPlay
 try {
     # data ends under 16 MB, so the compressed reads stay small
     $s = New-Vhd 'src' 64 @('convert gpt', 'create partition primary size=4',
@@ -543,6 +547,7 @@ try {
     if ($proc -and -not $proc.HasExited) { $proc.Kill() }
     foreach ($v in $vhds) { try { Diskpart @("select vdisk file=`"$v`"", 'detach vdisk') } catch { } }
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+    Resume-AutoPlay $autoplay
 }
 
 Write-Host ""
