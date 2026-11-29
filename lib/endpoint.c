@@ -895,6 +895,21 @@ static DWORD io_at(HANDLE h, bool write, void *buf, DWORD len, int64_t off, DWOR
     return GetLastError();
 }
 
+/* Every read of a file or device goes through here, for on_read */
+static DWORD read_at(dd_endpoint *ep, HANDLE h, void *buf, DWORD len, int64_t off, DWORD *got)
+{
+    LARGE_INTEGER a, b;
+    DWORD e;
+
+    if (!ep->on_read)
+        return io_at(h, false, buf, len, off, got);
+    QueryPerformanceCounter(&a);
+    e = io_at(h, false, buf, len, off, got);
+    QueryPerformanceCounter(&b);
+    ep->on_read(ep->on_read_ctx, off, len, *got, b.QuadPart - a.QuadPart);
+    return e;
+}
+
 static bool aligned(const dd_endpoint *ep, const void *buf, DWORD len)
 {
     DWORD a = ep->align;
@@ -938,7 +953,7 @@ static DWORD bounce_io(dd_endpoint *ep, bool write, uint8_t *buf, DWORD len, DWO
         if (n > want)
             n = want;
         if (!write || skip != 0 || n != span) {
-            e = io_at(ep->h, false, ep->bounce, span, base, &got);
+            e = read_at(ep, ep->h, ep->bounce, span, base, &got);
             if (e)
                 return e;
             if (!write) {
@@ -1008,7 +1023,7 @@ DWORD ep_read(dd_endpoint *ep, void *buf, DWORD len, DWORD *got)
             if (!h)
                 return GetLastError();
         }
-        e = io_at(h, false, buf, len, ep->pos, got);
+        e = read_at(ep, h, buf, len, ep->pos, got);
         ep->pos += *got;
         return e;
     }
@@ -1021,7 +1036,7 @@ DWORD ep_read(dd_endpoint *ep, void *buf, DWORD len, DWORD *got)
                 len = (DWORD)(ep->size - ep->pos);
         }
         if (aligned(ep, buf, len))
-            e = io_at(ep->h, false, buf, len, ep->pos, got);
+            e = read_at(ep, ep->h, buf, len, ep->pos, got);
         else
             e = bounce_io(ep, false, buf, len, got);
         ep->pos += *got;

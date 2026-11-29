@@ -1,5 +1,5 @@
-# Makes the NTFS images that sparse-tests.ps1 uses, in tests\fixtures.  Needs
-# an elevated prompt: Windows formats a VHDX, which is the only way to get
+# Makes the NTFS images that sparse-tests.ps1 uses, in tests\fixtures.  Asks
+# for elevation: Windows formats a VHDX, which is the only way to get
 # NTFS as Windows writes it.  Each image is 16 MiB: an MBR, then a 14 MiB
 # NTFS partition at 1 MiB, free space filled with 0xA5 beforehand.
 #   ntfs.img.xz        cleanly unmounted (the disk taken offline)
@@ -13,6 +13,9 @@ param(
     [string]$DD = (Join-Path $PSScriptRoot '..\build\dd.exe'),
     [string]$Out = (Join-Path $PSScriptRoot 'fixtures')
 )
+
+. (Join-Path $PSScriptRoot 'admin.ps1')
+Enter-Admin $PSCommandPath $PSBoundParameters
 
 $ErrorActionPreference = 'Stop'
 $DD = (Resolve-Path $DD).Path
@@ -79,6 +82,7 @@ function Capture([int]$n, [string]$name) {
 }
 
 $vhd = Join-Path $work 'ntfs.vhdx'
+$autoplay = Suspend-AutoPlay
 try {
     Diskpart @("create vdisk file=`"$vhd`" maximum=16 type=fixed", "select vdisk file=`"$vhd`"", 'attach vdisk')
     $n = (Get-DiskImage -ImagePath $vhd).Number
@@ -141,4 +145,5 @@ try {
 } finally {
     try { Diskpart @("select vdisk file=`"$vhd`"", 'detach vdisk') } catch { }
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+    Resume-AutoPlay $autoplay
 }

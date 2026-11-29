@@ -247,6 +247,9 @@ static void usage(void)
            L"                  so nothing can change them during the copy.  They stay\n"
            L"                  mounted.  Fails while programs have files open on them\n"
            L"  --keep-letters  leave the drive letters of locked volumes in place\n"
+           L"  --io-stats      report every read of if= at the device: commands, bytes,\n"
+           L"                  time, anything read twice and, with --sparse-read, free\n"
+           L"                  space read and space in use not read\n"
            L"  --layout        show the MBR or GPT partition table of if= (or id=) and exit\n"
            L"  --fit           copy if= (an image or a disk) only up to the end of its last\n"
            L"                  partition.  Writing, an image bigger than the disk can be\n"
@@ -259,8 +262,10 @@ static void usage(void)
            L"                  read, so an image of a mostly empty card is quick to make\n"
            L"                  and compresses well (--xz, or conv=sparse for a sparse\n"
            L"                  file).  Partition tables, gaps and other partitions are\n"
-           L"                  read as usual.  A file system not cleanly unmounted is\n"
-           L"                  read whole.  With --layout, shows what would be read.\n"
+           L"                  read as usual; the space after the last partition is\n"
+           L"                  free (a GPT's backup is still read).  A file system\n"
+           L"                  not cleanly unmounted is read whole.  With --layout,\n"
+           L"                  shows what would be read.\n"
            L"                  An xz-compressed if= is read in order, so its file systems\n"
            L"                  are mapped first, decompressing the parts they need; its\n"
            L"                  free space is then read and written as zeros\n"
@@ -473,6 +478,10 @@ static void print_fs_report(const dd_fs_report *r, const wchar_t *heading)
                v->type[0] ? v->type : L"-", v->sparse ? used : L"all",
                v->unclean ? L"unclean" : L"", v->unclean && v->note[0] ? L": " : L"", v->note);
     }
+    if (r->unpartitioned > 0) {
+        dd_format_size(r->unpartitioned, false, size, 32);
+        oprint(L"after the partitions: %ls in no partition, not read\n", size);
+    }
     dd_format_size(r->read, false, used, 32);
     dd_format_size(r->size, false, size, 32);
     oprint(L"reads %ls of %ls (%lld of %lld bytes); the rest is free space, written as zeros\n",
@@ -668,6 +677,8 @@ int wmain(int argc, wchar_t **argv)
             opt.lock_input = true;
         } else if (wcscmp(a, L"--keep-letters") == 0) {
             opt.keep_letters = true;
+        } else if (wcscmp(a, L"--io-stats") == 0) {
+            opt.io_stats = true;
         } else if (wcscmp(a, L"--sparse-read") == 0) {
             opt.sparse_read = true;
         } else if (wcscmp(a, L"--allow-unclean") == 0) {

@@ -20,7 +20,9 @@ An image without a partition table is copied whole. An MBR is read in the
 disk's sector size (4096 bytes on many large USB drives), or for an image
 file, as its partitions' boot sectors show (dd says if 4096 bytes). `--fit`
 is refused to a disk whose sector size differs from the image's, and
-cannot be combined with `count`, `skip`, `seek`, conversions or `--no-xz`.
+cannot be combined with `count`, `skip`, `seek`, `append`, conversions or
+`--no-xz`; the one exception is `conv=sparse` into a new image file, whose
+skipped blocks read back as zeros.
 
 ## Compressed images (.xz)
 
@@ -72,8 +74,27 @@ dd uses liblzma from XZ Utils 5.8.4.
 
 `--sparse-read` reads only the space the input's file systems use, writing
 free space as zeros unread: quick for a mostly empty card, compresses well
-with `--xz`, and sparse with `conv=sparse`. `--layout --sparse-read
-if=IMAGE` shows how much of each file system would be read.
+with `--xz`, and sparse with `conv=sparse` (into a new file, every
+all-zero 64 KiB is left as a hole). `--layout --sparse-read if=IMAGE`
+shows how much of each file system would be read.
+
+How it reads: used runs are read in order, each block's in as few reads
+as possible; a free gap under 64 KiB is read through rather than skipped,
+as one more read costs a card about as much as transferring 64 KiB. A
+disk or image file is read ahead on a thread of its own, so hashing and
+writing the output overlap the reads. `--io-stats` accounts for every read
+at the device and checks that each byte in use was read once, nothing
+twice, e.g.
+
+    dd if=\\.\PhysicalDrive5 of=/dev/null bs=1M --fit --sparse-read --io-stats
+    ...
+    dd: io-stats: 24197 reads of the input, 10992513024 bytes (10 GiB), 123.6 s reading: 89.0 MB/s while reading; ...
+    dd: io-stats: copied 31914983424 bytes (30 GiB) of the input; in use by the map: 10345418752 bytes (9.6 GiB), read 10345418752 bytes (9.6 GiB) of it
+    dd: io-stats: also read: 647094272 bytes (617 MiB) of free space (gaps under 64 KiB read through), 0 bytes (0 B) twice (0 reads went back), 0 bytes outside the copied range
+    dd: io-stats: check passed: ...
+
+Block sizes from 512 KiB up read a card at its full speed; 64 KiB blocks
+were about 10% slower on a UHS-I card, from the many more reads.
 
 - **Mapped:** FAT12, FAT16, FAT32, exFAT, NTFS, ext2, ext3, ext4 and Linux
   swap, on each partition of an MBR (logical partitions included) or GPT
@@ -91,6 +112,10 @@ if=IMAGE` shows how much of each file system would be read.
   system. LUKS, BitLocker, LVM, Linux RAID and bcache partitions (by
   signature or partition type) are read whole, whatever old superblock
   remains.
+- **Free, not read:** the space after the last partition (and after the
+  partition tables and any ISO 9660 volume), which no partition table
+  points to: a 64 GB card holding a 32 GB image reads only the image's
+  used space. A GPT's backup at the end of the disk is still read.
 - **Read whole if untrustworthy:** a file system that is damaged, uses a
   feature dd does not know, is larger than its partition, overlaps another,
   or lies inside an ISO 9660 volume (hybrid ISOs). dd says which and why.

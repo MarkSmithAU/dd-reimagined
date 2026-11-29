@@ -43,6 +43,11 @@ systems are mapped first, decompressing the parts they need):
 
     dd if=card.img.xz of=small.img.xz --sparse-read
 
+Time a sparse read of the card in E: without writing anything, and check
+that what was read matches its file systems' used space:
+
+    dd id=E: of=/dev/null --fit --sparse-read --io-stats
+
 Ordinary GNU dd jobs:
 
     dd if=/dev/zero of=blank.img bs=1M count=64
@@ -89,7 +94,8 @@ devices:
 in `B` counts bytes, not blocks (`skip=1000B`).
 
 **Conversions** (`conv=`): `lcase`, `ucase`, `sparse` (seek over all-zero
-output blocks), `swab`, `sync` (zero-pad input blocks to `ibs`), `excl`
+output blocks; into a new file, over every all-zero 64 KiB of a block
+too), `swab`, `sync` (zero-pad input blocks to `ibs`), `excl`
 (fail if the output exists), `nocreat`, `notrunc`, `noerror` (continue
 after read errors), `fdatasync`, `fsync`. Without `notrunc` the output is
 truncated.
@@ -141,6 +147,7 @@ Partitions, compression, hashes and sparse reading
 | `--fit` | copy only to the end of the last partition, refuse if that does not fit, rebuild a GPT's backup at the end |
 | `--sparse-read` | read only space the file systems use; write free space as zeros |
 | `--allow-unclean` | with `--sparse-read`, also map uncleanly unmounted file systems, conservatively |
+| `--io-stats` | report every read of `if=` at the device: reads, bytes, time, bytes read twice and, with `--sparse-read`, free space read and space in use missed; ends with a check that it adds up |
 | `--xz[=LEVEL]` | compress output at level 0-9 (default 9); automatic for `of=*.xz` |
 | `--xz-memory=SIZE` | memory limit for compression and decompression together |
 | `--no-xz` | never compress or decompress |

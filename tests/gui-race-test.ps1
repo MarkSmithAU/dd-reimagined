@@ -1,10 +1,13 @@
-# Device changes while dd-gui.exe's "Overwrite disk" box is open.  Needs an
-# elevated prompt.  Uses its own small VHDXs only.
+# Device changes while dd-gui.exe's "Overwrite disk" box is open.  Asks for
+# elevation.  Uses its own small VHDXs only.
 #   powershell -ExecutionPolicy Bypass -File tests\gui-race-test.ps1
 param(
     [string]$Gui = (Join-Path $PSScriptRoot '..\build\dd-gui.exe'),
     [string]$DD = (Join-Path $PSScriptRoot '..\build\dd.exe')
 )
+
+. (Join-Path $PSScriptRoot 'admin.ps1')
+Enter-Admin $PSCommandPath $PSBoundParameters
 
 $ErrorActionPreference = 'Stop'
 $Gui = (Resolve-Path $Gui).Path
@@ -128,6 +131,7 @@ function Start-Confirm([IntPtr]$dlg, [scriptblock]$during) {
 }
 
 $proc = $null
+$autoplay = Suspend-AutoPlay
 try {
     foreach ($v in 'A', 'B', 'C') { Diskpart @("create vdisk file=`"$(Vhd $v)`" maximum=16 type=fixed") }
     $img = New-Object byte[] 1048576
@@ -136,7 +140,8 @@ try {
     [IO.File]::WriteAllBytes($imgFile, $img)
     $imgHash = (Get-FileHash $imgFile).Hash
 
-    $others = @(Get-Disk | Where-Object { $_.BusType -ne 'File Backed Virtual' -and -not $_.IsBoot } | ForEach-Object Number)
+    # (not a card reader's empty slot: no medium, nothing to read or protect)
+    $others = @(Get-Disk | Where-Object { $_.BusType -ne 'File Backed Virtual' -and -not $_.IsBoot -and $_.Size -gt 0 } | ForEach-Object Number)
     $before = @{}
     foreach ($o in $others) { $before[$o] = Head $o }
 
@@ -185,6 +190,7 @@ try {
     if ($proc -and -not $proc.HasExited) { $proc.Kill() }
     foreach ($v in 'A', 'B', 'C') { try { Detach $v } catch { } }
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+    Resume-AutoPlay $autoplay
 }
 
 Write-Host ""

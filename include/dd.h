@@ -96,6 +96,10 @@ typedef struct dd_options {
                                 input disk, while it is read, so nothing can
                                 change it during the copy.  The volumes stay
                                 mounted.  Fails while files on them are open. */
+    bool io_stats;           /* account for every read of the input at the
+                                device: commands, bytes, time, bytes read
+                                twice, and against the sparse map, free
+                                space read and space in use not read */
     bool keep_letters;       /* leave the drive letters of locked volumes in
                                 place; by default they are removed while the
                                 volumes are locked, so nothing can open them
@@ -372,6 +376,9 @@ typedef struct dd_layout {
                                 partition tables and any ISO 9660 volume */
     int64_t  gpt_reserve;    /* GPT: bytes the backup GPT needs at the end of
                                 a disk; 0 otherwise */
+    int64_t  gpt_backup_off; /* GPT: where the primary header says the backup
+                                partition array starts (it is followed by the
+                                backup header); 0 otherwise */
     int64_t  iso_size;       /* ISO 9660 volume size, 0 if none */
     DWORD    mbr_signature;
     GUID     disk_guid;      /* GPT */
@@ -412,6 +419,9 @@ typedef struct dd_fs_report {
     int64_t  size;           /* the input */
     int64_t  read;           /* bytes sparse reading reads; the rest of the
                                 input is free space, written as zeros */
+    int64_t  unpartitioned;  /* of the free space: bytes after the partitions
+                                (past the layout's data_end, short of a GPT's
+                                backup), which no partition table points to */
     size_t   count;
     dd_fs_volume vols[DD_MAX_PARTITIONS];
 } dd_fs_report;

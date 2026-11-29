@@ -59,13 +59,18 @@ Reading:
   the partitions are copied (`--fit`): an image of a 64 GB card with
   32 GB of partitions fits a 32 GB card. A disk the partitions don't fit
   is refused.
-- *Only used space; free space as zeros* (`--sparse-read`), unticked by
-  default; the summary says how much will be read. Ticking it offers
-  *Allow unclean file systems* (`--allow-unclean`).
-- *Lock the source's volumes* (`--lock-input`), for disk input, unticked
-  by default. A FAT card Windows has just written to may show as not
-  clean; locking makes Windows write its changes first, so it can be read
-  sparsely.
+- *Only used space; free space as zeros* (`--sparse-read`), ticked by
+  default; the summary says how much will be read. Ticked, it offers
+  *Allow unclean file systems* (`--allow-unclean`). It and *Raw* exclude
+  each other: Raw copies what lies after the partitions, which Only used
+  space treats as free, so ticking one unticks the other. Into an
+  uncompressed image file, free space is left as holes in a sparse file
+  (`conv=sparse`) rather than written.
+- *Lock the source's volumes* (`--lock-input`), for disk input, ticked
+  by default, so nothing changes the source while it is read. Untick it
+  to read a disk whose volumes have files open. A FAT card Windows has
+  just written to may show as not clean; locking makes Windows write its
+  changes first, so it can be read sparsely.
 
 Writing:
 
@@ -102,9 +107,10 @@ afterwards, as dd.exe does by default (see
 
 1. Choose *Disk* and the disk as input, *Image file* and the file as
    output.
-2. Tick *Only used space* for a quick image of a mostly empty card,
-   *Lock the source's volumes* so nothing changes it meanwhile, and pick
-   a compression level.
+2. Pick a compression level. By default only the partitions' used space
+   is read (*Only used space*), which is quick for a mostly empty card,
+   and the source's volumes are locked so nothing changes them meanwhile;
+   tick *Raw* for every byte of the disk instead.
 3. Press *Start*. A progress bar, GNU-style transfer line (with the .xz
    size so far) and time left are shown; *Stop* ends the copy.
 
@@ -137,7 +143,7 @@ The image gets a hash file beside it (`card.img.hashes` for
    verify) is done; if the image replaced them, Windows mounts the new
    ones.
 
-![The finished write: hashes checked, disk verified, the old drive letter kept for its volume](images/gui-write-done.png)
+![The finished write: hashes checked, disk verified, a drive letter for the image's new volume](images/gui-write-done.png)
 
 If a disk is plugged in, removed or swapped while the confirmation is
 open, the write is not started; check the disks and press *Start* again.
@@ -157,8 +163,9 @@ checked.
 ## Testing a disk
 
 *Disk* to *Nothing* checks that a card reads, and how fast, before
-imaging it. Unless *Raw* is ticked it stops at the end of the partitions;
-with *Only used space* it reads only used space. A read error ends it with
+imaging it. By default it reads only the used space (*Only used space*);
+untick that to read all of the partitions, or tick *Raw* to read the whole
+disk. A read error ends it with
 *Failed* and the error in the log.
 
 ## Wiping a disk
@@ -182,13 +189,13 @@ reach, so overwriting does not guarantee erasing everything they held.
 
 - **Command line** logs the equivalent `dd.exe` command, built by the
   same code as *Start*, e.g.
-  `dd if=\\.\PhysicalDrive2 of=card.img.xz bs=1M --fit --filter=file --hashes --progress --xz=9`.
+  `dd if=\\.\PhysicalDrive2 of=card.img.xz bs=1M --fit --filter=file --lock-input --sparse-read --hashes --progress --xz=9`.
   The `\\.\PhysicalDriveN` name holds only until disks are plugged in or
   removed.
 - **Drag and drop:** a dropped image file becomes the input; when reading
   a disk into an image, it switches to writing the image to a disk.
 - **Idle priority:** dd-gui.exe uses only CPU time nothing else wants.
-- **Version:** in the title bar (`dd reimagined for Windows 1.0.0`).
+- **Version:** in the title bar (`dd reimagined for Windows 1.0.3`).
   *About dd reimagined for Windows*, in the window menu (the icon at top
   left, or Alt+Space), gives the version, copyright and licences.
 

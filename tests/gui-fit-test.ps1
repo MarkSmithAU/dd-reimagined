@@ -1,12 +1,15 @@
 # dd-gui.exe with an image bigger than the disk: the partition table is
-# shown, and the write goes ahead because the partitions fit.  Needs an
-# elevated prompt.  Uses its own VHDXs only.
+# shown, and the write goes ahead because the partitions fit.  Asks for
+# elevation.  Uses its own VHDXs only.
 #   powershell -ExecutionPolicy Bypass -File tests\gui-fit-test.ps1 [-Screenshot file.png]
 param(
     [string]$Gui = (Join-Path $PSScriptRoot '..\build\dd-gui.exe'),
     [string]$DD = (Join-Path $PSScriptRoot '..\build\dd.exe'),
     [string]$Screenshot = ''
 )
+
+. (Join-Path $PSScriptRoot 'admin.ps1')
+Enter-Admin $PSCommandPath $PSBoundParameters
 
 $ErrorActionPreference = 'Stop'
 $Gui = (Resolve-Path $Gui).Path
@@ -103,6 +106,12 @@ function Parts([int]$n) {
     @(Get-Partition -DiskNumber $n -ErrorAction SilentlyContinue | Sort-Object Offset |
       ForEach-Object { "$($_.Offset)+$($_.Size)" })
 }
+# Ticks ($on) or unticks a check box as a user would: once it is enabled, by clicking it if need be
+function Ticked([IntPtr]$box) { [int][W]::SendMessageW($box, 0xF0, [IntPtr]::Zero, [IntPtr]::Zero) -eq 1 }   # BM_GETCHECK
+function Set-Box([IntPtr]$box, [bool]$on) {
+    Wait-For { [W]::IsWindowEnabled($box) } | Out-Null
+    if ((Ticked $box) -ne $on) { [W]::SendMessageW($box, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }   # BM_CLICK
+}
 function Wait-For([scriptblock]$cond, [int]$ms = 15000) {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     while ($sw.ElapsedMilliseconds -lt $ms) {
@@ -156,6 +165,7 @@ function Run-Copy([IntPtr]$dlg) {
 . (Join-Path $PSScriptRoot 'screenshot.ps1')
 
 $proc = $null
+$autoplay = Suspend-AutoPlay
 try {
     # data ends under 16 MB, so the compressed reads stay small
     $s = New-Vhd 'src' 64 @('convert gpt', 'create partition primary size=4',
@@ -183,10 +193,15 @@ try {
         'Disk|Image file|Zeros (wipe)|Random data (wipe)' -and ($outs -join '|') -eq 'Disk|Image file|Nothing (read test)' -and
         [W]::Text($inList) -eq 'Disk' -and [W]::Text($outList) -eq 'Image file' -and
         [W]::Text([W]::GetDlgItem($dlg, 1021)) -match 'Write a hash fil&?e') "$($ins -join ' | ') / $($outs -join ' | ')"
+    $sparseBox = [W]::GetDlgItem($dlg, 1025); $lockBox = [W]::GetDlgItem($dlg, 1024)    # IDC_SPARSE, IDC_LOCKIN
+    Check 'Only used space and Lock the source''s volumes are ticked by default, Raw is not' ((Ticked $sparseBox) -and (Ticked $lockBox) -and
+        -not (Ticked ([W]::GetDlgItem($dlg, 1018))))
+    # the rest starts from Only used space unticked, and ticks it where it is tested
+    Set-Box $sparseBox $false
     Set-IO $dlg 1 0                                                     # image file to disk
     if (-not (Wait-For { if ([W]::Text([W]::GetDlgItem($dlg, 1021)) -match '^Check') { $true } })) { throw 'write mode not entered' }
     [W]::SendMessageW([W]::GetDlgItem($dlg, $IDC_SHOWFIXED), 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
-    $forceBox = [W]::GetDlgItem($dlg, 1009); $lockBox = [W]::GetDlgItem($dlg, 1024)    # IDC_FORCE, IDC_LOCKIN
+    $forceBox = [W]::GetDlgItem($dlg, 1009)    # IDC_FORCE
     Check 'writing: Force dismount is offered, the read lock is not' ([W]::IsWindowEnabled($forceBox) -and -not [W]::IsWindowEnabled($lockBox))
     $cb = [W]::GetDlgItem($dlg, $IDC_DISK2)
     if (-not (Select-Disk $dlg $t $IDC_DISK2)) { throw "disk $t is not offered to write" }
@@ -243,7 +258,7 @@ try {
     # "Command line" puts the equivalent dd.exe command in the log
     [W]::SendMessageW($dlg, 0x111, [IntPtr]1023, [IntPtr]::Zero) | Out-Null      # IDC_CMDLINE
     $cmdLine = @(([W]::Text([W]::GetDlgItem($dlg, $IDC_LOG))) -split "`r`n" | Where-Object { $_ -like 'dd *' })[-1]
-    Check 'Command line shows the read as a dd command' ($cmdLine -eq "dd if=\\.\PhysicalDrive$s of=$(F 'read.img.xz') bs=1M --fit --filter=file --hashes --progress --xz=9") $cmdLine
+    Check 'Command line shows the read as a dd command' ($cmdLine -eq "dd if=\\.\PhysicalDrive$s of=$(F 'read.img.xz') bs=1M --fit --filter=file --lock-input --hashes --progress --xz=9") $cmdLine
     if ($Screenshot) { Save-Shot $dlg ([IO.Path]::ChangeExtension($Screenshot, '.read.png')) }
     $done = Run-Copy $dlg
     $fileNow = [W]::Text([W]::GetDlgItem($dlg, $IDC_FILE))
@@ -263,17 +278,18 @@ try {
     $cmdHash = if (Test-Path (F 'cmd.img.hashes')) { ([IO.File]::ReadAllLines((F 'cmd.img.hashes'))[0] -split '  ')[0] } else { 'none' }
     Check 'the command line reads the same image as the GUI' ($LASTEXITCODE -eq 0 -and $cmdHash -eq ($hs -split '  ')[0]) "$run -> $cmdHash"
 
-    # reading: the lock box takes Force dismount's place, and gives --lock-input
+    # reading: the lock box takes Force dismount's place, ticked by default; unticked, no --lock-input
     $shown = [W]::IsWindowEnabled($lockBox) -and -not [W]::IsWindowEnabled($forceBox)
-    [W]::SendMessageW($lockBox, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null      # tick
+    Set-Box $lockBox $false
     [W]::SendMessageW($dlg, 0x111, [IntPtr]1023, [IntPtr]::Zero) | Out-Null
     $lockLine = @(([W]::Text([W]::GetDlgItem($dlg, $IDC_LOG))) -split "`r`n" | Where-Object { $_ -like 'dd *' })[-1]
-    [W]::SendMessageW($lockBox, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null      # untick
-    Check 'reading: the lock box is offered, not Force dismount, and adds --lock-input' ($shown -and $lockLine -match ' --lock-input ') $lockLine
+    Set-Box $lockBox $true
+    Check 'reading: the lock box is offered, not Force dismount, ticked by default; unticked, no --lock-input' ($shown -and
+        $cmdLine -match ' --lock-input ' -and $lockLine -notmatch '--lock-input') $lockLine
 
     # --- sparse reading: the Sparse read column, the boxes, the command ---------
     $IDC_SPARSE = 1025; $IDC_UNCLEAN = 1026; $IDC_REFRESH = 1004
-    $sparseBox = [W]::GetDlgItem($dlg, $IDC_SPARSE); $uncleanBox = [W]::GetDlgItem($dlg, $IDC_UNCLEAN)
+    $uncleanBox = [W]::GetDlgItem($dlg, $IDC_UNCLEAN)
     $lv = [W]::GetDlgItem($dlg, $IDC_PARTS)
     function Column { $n = [int][W]::SendMessageW($lv, 0x1004, [IntPtr]::Zero, [IntPtr]::Zero); @(for ($i = 0; $i -lt $n; $i++) { [W]::Cell($lv, $i, 5) }) }
     # Windows marks a freshly formatted FAT volume dirty for a few seconds; Refresh, as a user would
@@ -284,7 +300,7 @@ try {
     Check '... and the others cannot, saying why' ($col.Count -eq $srcParts.Count -and @($col[1..($col.Count - 1)] | Where-Object { $_ -ne 'No: not FAT, exFAT, NTFS, ext or swap' }).Count -eq 0) ($col -join ' | ')
     Check 'reading: Only used space is shown, Allow unclean waits for it' ([W]::IsWindowVisible($sparseBox) -and [W]::IsWindowEnabled($sparseBox) -and
         [W]::IsWindowVisible($uncleanBox) -and -not [W]::IsWindowEnabled($uncleanBox))
-    [W]::SendMessageW($sparseBox, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null      # tick
+    Set-Box $sparseBox $true
     $summary = [W]::Text([W]::GetDlgItem($dlg, $IDC_LAYOUT))
     Check 'ticked: the summary says how much is read' ($summary -match 'Only the space in use is read: ' -and [W]::IsWindowEnabled($uncleanBox)) $summary
     [W]::SendMessageW($uncleanBox, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null     # tick
@@ -304,7 +320,7 @@ try {
     $run = $sparseLine.Replace((F 'sparse.img'), (F 'sparse-cmd.img')) -replace '^dd ', "`"$DD`" "
     cmd /c "$run 2>nul"
     Check '... gives the same image as its command line' ($LASTEXITCODE -eq 0 -and (Get-FileHash (F 'sparse.img')).Hash -eq (Get-FileHash (F 'sparse-cmd.img')).Hash) $run
-    [W]::SendMessageW($sparseBox, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null      # untick
+    Set-Box $sparseBox $false
 
     # raw, uncompressed
     [W]::SendMessageW($raw, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null      # tick Raw
@@ -365,7 +381,7 @@ try {
     $col = Column
     Check 'copying a compressed image: its table is shown, mapped only with Only used space' ($col.Count -eq $srcParts.Count -and
         $col[0] -eq '? Tick Only used space to map it') ($col -join ' | ')
-    [W]::SendMessageW($sparseBox, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null      # tick: maps in the background
+    Set-Box $sparseBox $true                                                            # tick: maps in the background
     $col = Wait-For { $c = Column; if ($c[0] -match '^Yes: ') { $c } } 60000
     Check 'ticking Only used space maps the compressed image in the background, storing nothing' ($col -and $col[0] -match '^Yes: FAT1[26], reads ' -and
         -not (Test-Path (F 'read.img.sparse')) -and [W]::IsWindowEnabled([W]::GetDlgItem($dlg, $IDC_START))) "$($col -join ' | ')`n$([W]::Text([W]::GetDlgItem($dlg, $IDC_LAYOUT)))"
@@ -402,7 +418,7 @@ try {
         (Get-FileHash (F 'auto-copy.img')).Hash -eq (Get-FileHash (F 'copy.img')).Hash) "$done`n$log"
     $col = Wait-For { $c = Column; if ($c[0] -match '^Yes: ') { $c } } 60000
     Check '... and after it, the column is mapped again' ($col -and $col[0] -match '^Yes: FAT1[26], reads ') ($col -join ' | ')
-    [W]::SendMessageW($sparseBox, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null      # untick
+    Set-Box $sparseBox $false
 
     # --- copying a disk to a disk -----------------------------------------------------
     Set-IO $dlg 0 0                                                     # disk to disk
@@ -418,8 +434,7 @@ try {
     Start-Sleep -Milliseconds 500
     $summary = [W]::Text([W]::GetDlgItem($dlg, $IDC_LAYOUT))
     Check 'copying disks: the source disk''s table, and whether it fits the target' ($summary -match '^GPT, ' -and $summary -match "Fits disk ${t}") $summary
-    [W]::SendMessageW($lockBox, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null      # tick Lock
-    [W]::SendMessageW($sparseBox, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null    # tick Only used space
+    Set-Box $sparseBox $true
     [W]::SendMessageW($dlg, 0x111, [IntPtr]1023, [IntPtr]::Zero) | Out-Null
     $diskLine = @(([W]::Text([W]::GetDlgItem($dlg, $IDC_LOG))) -split "`r`n" | Where-Object { $_ -like 'dd *' })[-1]
     Check 'copying disks: the command line' ($diskLine -eq "dd if=\\.\PhysicalDrive$s of=\\.\PhysicalDrive$t bs=1M --fit --filter=disk --lock-input --sparse-read --progress") $diskLine
@@ -435,8 +450,7 @@ try {
     $got = Parts $t
     Check 'a disk copied to a disk: locked, sparse, the same partitions' ("$done" -like 'Finished*' -and $log -match 'while it is read' -and
         $log -match 'partition 1 \(FAT1[26]\): reading the' -and (Get-Disk -Number $t).PartitionStyle -eq 'GPT' -and ($got -join ',') -eq ($srcParts -join ',')) "$done; $($got -join ', ')`n$log"
-    [W]::SendMessageW($lockBox, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null      # untick
-    [W]::SendMessageW($sparseBox, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+    Set-Box $sparseBox $false
 
     # --- checking an image against its hash file --------------------------------
     Set-IO $dlg 1 2                                                     # image file to nothing
@@ -480,7 +494,7 @@ try {
         -not [W]::IsWindowEnabled([W]::GetDlgItem($dlg, $IDC_XZ)) -and -not [W]::IsWindowVisible($hashBox) -and
         -not [W]::IsWindowEnabled($verify) -and [W]::IsWindowEnabled($lockBox) -and $summary -match 'The partitions, .* will be read to test') $summary
     $line = Last-Command $dlg
-    Check 'read test: the command line reads the disk to /dev/null' ($line -eq "dd if=\\.\PhysicalDrive$s of=/dev/null bs=1M count=$([long]$dataEnd) iflag=count_bytes --progress") $line
+    Check 'read test: the command line reads the disk to /dev/null' ($line -eq "dd if=\\.\PhysicalDrive$s of=/dev/null bs=1M count=$([long]$dataEnd) iflag=count_bytes --lock-input --progress") $line
     $done = Run-Copy $dlg
     $log = [W]::Text([W]::GetDlgItem($dlg, $IDC_LOG))
     Check 'read test: the partitions are read, nothing written' ("$done" -eq 'Finished. All of it was read without error.' -and
@@ -533,6 +547,7 @@ try {
     if ($proc -and -not $proc.HasExited) { $proc.Kill() }
     foreach ($v in $vhds) { try { Diskpart @("select vdisk file=`"$v`"", 'detach vdisk') } catch { } }
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+    Resume-AutoPlay $autoplay
 }
 
 Write-Host ""

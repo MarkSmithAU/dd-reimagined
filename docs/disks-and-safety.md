@@ -21,9 +21,10 @@ on the output disk.
 
 ## Locking the input: `--lock-input`
 
-Reading locks nothing by default, so a mounted file system can change
-while imaged. `--lock-input` (*Lock the source's volumes*) locks the input
-volume, or every volume on an input disk, for the whole read. The file
+dd.exe locks nothing when reading unless asked, so a mounted file system
+can change while imaged. `--lock-input` (*Lock the source's volumes*,
+ticked by default in dd-gui.exe) locks the input volume, or every volume
+on an input disk, for the whole read. The file
 system writes out its cache, and no other program can open files there.
 The volumes stay mounted and are usable again afterwards.
 

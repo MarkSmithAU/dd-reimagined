@@ -1,5 +1,5 @@
 # --sparse-read of a disk with FAT12, FAT16, FAT32, exFAT, NTFS (formatted
-# by Windows) and ext4 (tests\fixtures) partitions.  Needs an elevated prompt.
+# by Windows) and ext4 (tests\fixtures) partitions.  Asks for elevation.
 # The image is written back to a second VHDX, where Windows checks the file
 # systems and the files are compared.  Writes only to its own VHDXs.
 #   powershell -ExecutionPolicy Bypass -File tests\sparse-device-tests.ps1 [-DD build\dd.exe] [-Keep]
@@ -10,11 +10,10 @@ param(
     [string]$Fixtures = (Join-Path $PSScriptRoot 'fixtures')
 )
 
+. (Join-Path $PSScriptRoot 'admin.ps1')
+Enter-Admin $PSCommandPath $PSBoundParameters
+
 $ErrorActionPreference = 'Stop'
-$principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
-if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    Write-Error 'sparse-device-tests.ps1 needs an elevated prompt'
-}
 $DD = (Resolve-Path $DD).Path
 # The fixtures are made, not kept with the sources: without them, say so
 # and stop, rather than fail
@@ -124,6 +123,7 @@ function Peek([string]$name, [long]$offset, [int]$n) {
     $f.Position = $offset; [void]$f.Read($b, 0, $n); $f.Close(); $b
 }
 
+$autoplay = Suspend-AutoPlay
 try {
     $r = Run "if=`"$fixtures\ext4.img.xz`" of=ext4.img bs=1M status=none"
     $r = Run "if=ext4.img of=ext4.out bs=1M --sparse-read status=none"
@@ -291,6 +291,7 @@ try {
 } finally {
     foreach ($v in $vhds) { try { Diskpart @("select vdisk file=`"$v`"", 'detach vdisk') } catch { } }
     if ($Keep) { Write-Host "kept $work" } else { Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue }
+    Resume-AutoPlay $autoplay
 }
 
 Write-Host ""

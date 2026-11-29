@@ -45,7 +45,7 @@ dd-gui.exe; locking and dismounting before writing, removing drive letters
 meanwhile; protection of the Windows disks; disks opened by device path;
 `--lock-input`, `--force-dismount` and `--keep-letters`; `--layout` and
 `--fit`; `.xz` images; hash files, `--verify` and `--verify-hashes`;
-`--sparse-read` and `--allow-unclean`. See
+`--sparse-read`, `--allow-unclean` and `--io-stats`. See
 [CHANGES.md](../CHANGES.md).
 
 ## Changed

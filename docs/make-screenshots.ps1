@@ -1,5 +1,5 @@
 # Makes the screenshots in docs\images by driving dd-gui.exe through a read,
-# a write, a hash check and a wipe.  Needs an elevated prompt.  Uses its own VHDXs
+# a write, a hash check and a wipe.  Asks for elevation.  Uses its own VHDXs
 # only, and maps its work folder to a drive letter with subst, so no user
 # names or local paths appear in the pictures.
 #   powershell -ExecutionPolicy Bypass -File docs\make-screenshots.ps1
@@ -8,11 +8,10 @@ param(
     [string]$Out = (Join-Path $PSScriptRoot 'images')
 )
 
+. (Join-Path $PSScriptRoot '..\tests\admin.ps1')
+Enter-Admin $PSCommandPath $PSBoundParameters
+
 $ErrorActionPreference = 'Stop'
-$principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
-if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    Write-Error 'make-screenshots.ps1 needs an elevated prompt'
-}
 $Gui = (Resolve-Path $Gui).Path
 New-Item -ItemType Directory -Force $Out | Out-Null
 $work = Join-Path ([IO.Path]::GetTempPath()) ("ddshots-" + [Guid]::NewGuid())
@@ -32,6 +31,7 @@ public static class W {
   [DllImport("user32")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
   [DllImport("user32")] public static extern bool SetProcessDPIAware();
   [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   public static string Text(IntPtr h) {
     int n = (int)SendMessageW(h, 0x0E, IntPtr.Zero, IntPtr.Zero);
@@ -98,6 +98,12 @@ function Tick([IntPtr]$dlg, [int]$id) {
         [W]::SendMessageW($b, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null        # BM_CLICK
     }
 }
+function Untick([IntPtr]$dlg, [int]$id) {
+    $b = [W]::GetDlgItem($dlg, $id)
+    if ([int][W]::SendMessageW($b, 0xF0, [IntPtr]::Zero, [IntPtr]::Zero) -eq 1) {
+        [W]::SendMessageW($b, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+    }
+}
 function Set-File([IntPtr]$dlg, [string]$path, [int]$box = $IDC_FILE) {
     [W]::SendMessageW([W]::GetDlgItem($dlg, $box), 0x0C, [IntPtr]::Zero, $path) | Out-Null
     Start-Sleep -Milliseconds 800
@@ -105,6 +111,8 @@ function Set-File([IntPtr]$dlg, [string]$path, [int]$box = $IDC_FILE) {
 # every path's folder is masked (tests\screenshot.ps1)
 . (Join-Path $PSScriptRoot '..\tests\screenshot.ps1')
 function Shot([IntPtr]$h, [string]$name) {
+    # the title bar drawn as the active window's, whichever window has the focus
+    [W]::SendMessageW($h, 0x86, [IntPtr]1, [IntPtr]::Zero) | Out-Null              # WM_NCACTIVATE
     Save-Shot $h (Join-Path $Out $name)
     Write-Host "  $name"
 }
@@ -134,15 +142,22 @@ function Open-Gui {
     if (-not $h) { throw 'dd-gui window not found' }
     # a click during WM_INITDIALOG is undone by its setup
     if (-not (Wait-For { if ([W]::IsWindowVisible($h)) { $true } })) { throw 'dd-gui window never shown' }
+    # top left of the screen: the window is tall, and what lies off the
+    # screen is not drawn, so it would come out blank
+    $wa = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    [W]::SetWindowPos($h, [IntPtr]::Zero, $wa.Left, $wa.Top, 0, 0, 0x0001 -bor 0x0004) | Out-Null   # SWP_NOSIZE|SWP_NOZORDER
     Start-Sleep -Milliseconds 500
     $h
 }
 
 # a free drive letter for the work folder, from the end of the alphabet
-$used = (Get-PSDrive -PSProvider FileSystem).Name
+# (elevated, the user's network drives are not seen: HKCU\Network has the
+# persistent ones)
+$used = @((Get-PSDrive -PSProvider FileSystem).Name) + @(Get-ChildItem HKCU:\Network -ErrorAction SilentlyContinue | ForEach-Object PSChildName)
 $drive = [string]((73..89 | ForEach-Object { [char]$_ } | Where-Object { $used -notcontains [string]$_ }) | Select-Object -First 1)
 $proc = $null
 $vhds = @()
+$autoplay = Suspend-AutoPlay
 try {
     subst "${drive}:" $work
     if ($LASTEXITCODE -ne 0) { throw "subst ${drive}: failed" }
@@ -195,6 +210,7 @@ try {
     Set-IO $dlg 0 1
     Select-Disk $dlg $noise
     Set-File $dlg "${drive}:\Images\noise.img"
+    Untick $dlg $IDC_SPARSE         # random data: no file system to map
     $xz = [W]::GetDlgItem($dlg, 1019)                                   # IDC_XZ
     [W]::SendMessageW($xz, 0x14E, [IntPtr]7, [IntPtr]::Zero) | Out-Null           # xz level 6
     [W]::SendMessageW($dlg, 0x111, [IntPtr](1019 -bor (1 -shl 16)), $xz) | Out-Null
@@ -253,4 +269,5 @@ try {
     }
     subst "${drive}:" /d 2>$null | Out-Null
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+    Resume-AutoPlay $autoplay
 }
