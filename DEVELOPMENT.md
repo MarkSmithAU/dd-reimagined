@@ -3,7 +3,7 @@
 [README.md](README.md) describes what the programs do; [CHANGES.md](CHANGES.md)
 has the release notes. This file is for contributors: code layout, engine
 API, building, testing, releasing, design decisions and open items. It
-describes release 1.0.0.
+describes release 1.0.3.
 
 ## Background
 
@@ -41,10 +41,11 @@ one copy engine shared by the command line and the GUI.
                           and numpy; not part of the build
     third_party/xz/       liblzma from XZ Utils 5.8.4, signature-verified; see README.dd.md
     tests/                PowerShell test suites (below); regenerate-fixtures.ps1
-                          (elevated) generates tests/fixtures, which is not in the
-                          source tree; screenshot.ps1: screenshots with paths masked
+                          generates tests/fixtures, which is not in the source tree;
+                          admin.ps1: asking for elevation, pausing AutoPlay;
+                          screenshot.ps1: screenshots with paths masked
     docs/                 user documentation; docs/images: its screenshots, made by
-                          docs/make-screenshots.ps1 (elevated)
+                          docs/make-screenshots.ps1 (asks for elevation)
     build.cmd             MSVC build without CMake -> build\dd.exe, build\dd-gui.exe
     CMakeLists.txt        the same via CMake (targets lzma, ddcore, dd, dd-gui)
     release.ps1           clean build, file-only tests, zips in dist\
@@ -87,20 +88,22 @@ compiled from `third_party/xz`.
 
 | Suite | Checks | Needs | Covers |
 |---|---|---|---|
-| run-tests | 70 | — | GNU semantics, suffixes, conversions, pipes, filters, --help/--version/--list |
+| run-tests | 73 | — | GNU semantics, suffixes, conversions (conv=sparse holes within blocks), pipes, filters, --help/--version/--list |
 | xz-tests | 34 | — | every level, stdout, concatenated, corrupt and truncated streams, incomplete output deleted or kept, --fit through .xz, idle priority, memory budget |
 | hash-tests | 41 | — | .hashes files, --verify on files, --verify-hashes |
-| device-tests | 51 | admin | 64 MB VHDX: locking, force-dismount, --lock-input, drive letters, --keep-letters, system-disk refusal, read-modify-write, interface paths, verify |
-| ctrlc-test | 8 | admin | real Ctrl+C: stats, exit 130, blocked pipe read released, compression stopped at once |
-| gui-race-test | 9 | admin | disks swapped or added while the GUI's confirmation is open |
-| fit-tests | 50 | admin | --fit for MBR and GPT, both directions, through .xz and hashes; clearing an old backup GPT |
-| gui-fit-test | 70 | admin | the GUI end to end: lists, read, write, check, Command line, lock, Sparse read, image to image (.xz, sparse, mapping in the background), disk to disk, read tests, wipes |
-| sparse-tests | 82 | fixtures | ext2/3/4 against dumpe2fs's free list, journal recovery, damage, MBR, overlap, options; .xz mapped in memory and streamed, hash files; NTFS against Windows' bitmap; swap |
-| sparse-device-tests | 43 | admin, fixtures | Windows-formatted FAT12/16/32, exFAT, NTFS plus ext4 on one VHDX: read, written back, chkdsk, file hashes; dirty bits; mounted volumes |
+| device-tests | 51 | admin (asks) | 64 MB VHDX: locking, force-dismount, --lock-input, drive letters, --keep-letters, system-disk refusal, read-modify-write, interface paths, verify |
+| ctrlc-test | 8 | — | real Ctrl+C: stats, exit 130, blocked pipe read released, compression stopped at once |
+| gui-race-test | 10 | admin (asks) | disks swapped or added while the GUI's confirmation is open |
+| fit-tests | 57 | admin (asks) | --fit for MBR and GPT, both directions, through .xz and hashes; clearing an old backup GPT |
+| gui-fit-test | 71 | admin (asks) | the GUI end to end: defaults, lists, read, write, check, Command line, lock, Sparse read, image to image (.xz, sparse, mapping in the background), disk to disk, read tests, wipes |
+| sparse-tests | 87 | fixtures | ext2/3/4 against dumpe2fs's free list, journal recovery, damage, MBR, overlap, the space after the partitions, options, --io-stats; .xz mapped in memory and streamed, hash files; NTFS against Windows' bitmap; swap |
+| sparse-device-tests | 43 | admin (asks), fixtures | Windows-formatted FAT12/16/32, exFAT, NTFS plus ext4 on one VHDX: read, written back, chkdsk, file hashes; dirty bits; mounted volumes |
 
-`tests\run-all.ps1` runs all ten suites, one line each. For 1.0.0 it
-passed 459 of 459 in about three minutes. gui-race-test adds a check per
-physical disk other than the boot disk. About 20 s of device-tests is dd's
+`tests\run-all.ps1` runs all ten suites, one line each. For 1.0.3 it
+passed 475 of 475 in about three minutes. gui-race-test adds a check per
+physical disk other than the boot disk (a card reader's empty slot is
+left out). Run from an unelevated prompt, run-all and each admin suite
+ask for elevation (see Elevation below). About 20 s of device-tests is dd's
 own 5 s lock retry, waited out by four refused-lock checks.
 
 **Fixtures.** `tests\fixtures` holds 16 MiB ext images (`.img.xz`) with
@@ -112,7 +115,7 @@ zips it. Without it, sparse-tests and sparse-device-tests print "skipped:
 no fixtures ..." and exit 0, and `release.ps1` and `run-all.ps1` report
 the skip.
 
-`tests\regenerate-fixtures.ps1` (elevated; needs the VS C++ build tools
+`tests\regenerate-fixtures.ps1` (asks for elevation; needs the VS C++ build tools
 and internet; about three minutes):
 
 1. builds dd.exe;
@@ -268,8 +271,9 @@ which asks for elevation, until it has a signature or a reputation.
     before the output is opened, so a busy input leaves an existing output
     untouched. No force option: forcing means dismounting, and a remount
     mid-read defeats the point. The Windows volume cannot be locked, so it
-    is refused up front. Opt-in, because reading a disk in use is often
-    what people want.
+    is refused up front. Opt-in for dd.exe, because reading a disk in use
+    is often what people want; dd-gui.exe ticks it by default, where an
+    image that cannot change underneath is the common need.
 - **System protection** (`on_system` in endpoint.c; `dd_disk_is_system`
   for the GUI). Never written, whole, by volume or by partition: every
   extent of the %WINDIR% volume and the partition in
@@ -371,9 +375,33 @@ which asks for elevation, until it has a signature or a reputation.
     chain, or when all chains together pass the cluster count
     (cross-linked).
   - `sparse_read` in copy.c reads each block's used runs and zero-fills
-    the rest. Free gaps under 64 KiB are read with their neighbours, then
-    zeroed, so output does not depend on how it was read. Records count as
-    if everything was read.
+    the rest. Free gaps under 64 KiB (`SPARSE_GAP`) are read with their
+    neighbours, then zeroed, so output does not depend on how it was read.
+    Records count as if everything was read. 64 KiB was measured on a
+    UHS-I card: a read costs about 0.7 ms, what 64 KiB takes to transfer;
+    gaps of 256 KiB to 4 MiB were all slower.
+  - The space after the last partition, short of a GPT's backup
+    (`dd_layout.gpt_backup_off`), is a `free` region in the map, not read
+    (`dd_fs_report.unpartitioned` reports it). Only for a whole disk or
+    image with a partition table.
+  - **Read-ahead** (`ra_*` in copy.c): a disk or file input, not .xz and
+    not with conv=noerror, is read by a thread of its own into about
+    64 MiB of block buffers (2 to 64 slots), counting blocks exactly as the
+    copy loop does, so hashing and writing overlap the reads. The copy
+    loop does what follows a read (`after_read`: input hash, partial-read
+    warning). A hung read cannot block Stop: the loop waits 100 ms at a
+    time and cancels the thread's I/O.
+  - **conv=sparse holes** (`write_holes`): into a file that is all this
+    run's (`out_replaced`), every all-zero 64 KiB of a block is skipped,
+    the unit NTFS allocates a sparse file in with 4 KiB clusters. Not into
+    an existing file, where GNU writes a block with data whole. dd-gui.exe
+    adds conv=sparse for an uncompressed image with *Only used space*;
+    *Raw* and *Only used space* untick each other.
+  - **`--io-stats`**: `dd_endpoint.on_read` is called after every read of
+    the file or device (`read_at` in endpoint.c, bounce reads included);
+    `audit_read` in copy.c sorts each byte as read twice, outside the
+    copied range, or in use or free by the map, and `audit_report` checks
+    they add up and that no byte in use went unread.
   - An uncompressed input's hash file is not checked (free space reads as
     zeros), and `setup_output` leaves a shared one alone (see Hash files).
   - **Compressed inputs** are mapped at the start of each run, in memory

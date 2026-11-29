@@ -21,6 +21,7 @@ public static class ShotW {
   [DllImport("user32")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
   [DllImport("user32")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
+  [DllImport("user32")] public static extern bool RedrawWindow(IntPtr h, IntPtr rc, IntPtr rgn, uint flags);
   [DllImport("user32")] public static extern bool SetProcessDPIAware();
   [DllImport("user32")] public static extern IntPtr SendMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessageW(IntPtr h, uint m, IntPtr w, string l);
@@ -65,11 +66,33 @@ function Save-Shot([IntPtr]$hwnd, [string]$file) {
         }
     }
 
+    # PrintWindow copies what the window last drew: have it and every child
+    # (the log, the buttons) draw again first, or a window still updating
+    # comes out half blank
+    [ShotW]::RedrawWindow($hwnd, [IntPtr]::Zero, [IntPtr]::Zero, 0x0001 -bor 0x0004 -bor 0x0080 -bor 0x0100) | Out-Null  # INVALIDATE|ERASE|ALLCHILDREN|UPDATENOW
+    Start-Sleep -Milliseconds 300
+
     $bmp = New-Object Drawing.Bitmap ($wr.R - $wr.L), ($wr.B - $wr.T)
     $gr = [Drawing.Graphics]::FromImage($bmp)
     $hdc = $gr.GetHdc()
-    [ShotW]::PrintWindow($hwnd, $hdc, 2) | Out-Null
+    [ShotW]::PrintWindow($hwnd, $hdc, 2) | Out-Null       # PW_RENDERFULLCONTENT: the frame as DWM draws it
     $gr.ReleaseHdc($hdc)
+    # The client area again, painted by the window itself (WM_PRINT, children
+    # included) rather than copied from DWM, whose copy of a window that is
+    # not in front can lag behind: logs and buttons came out blank.
+    $cr0 = New-Object ShotW+RECT
+    [ShotW]::GetClientRect($hwnd, [ref]$cr0) | Out-Null
+    $o0 = New-Object ShotW+POINT
+    [ShotW]::ClientToScreen($hwnd, [ref]$o0) | Out-Null
+    if ($cr0.R -gt 0 -and $cr0.B -gt 0) {
+        $cb = New-Object Drawing.Bitmap $cr0.R, $cr0.B
+        $cg = [Drawing.Graphics]::FromImage($cb)
+        $chdc = $cg.GetHdc()
+        $ok = [ShotW]::PrintWindow($hwnd, $chdc, 1)       # PW_CLIENTONLY
+        $cg.ReleaseHdc($chdc)
+        if ($ok) { $gr.DrawImageUnscaled($cb, $o0.X - $wr.L, $o0.Y - $wr.T) }
+        $cg.Dispose(); $cb.Dispose()
+    }
     foreach ($r in $restore) { [ShotW]::SendMessageW($r[0], 0x0C, [IntPtr]::Zero, [string]$r[1]) | Out-Null }
 
     # edit boxes (file names, the log): a block over each folder, where the edit control drew it

@@ -64,7 +64,8 @@ until it is better known.
 **dd-gui.exe:** pick the *Input* (disk, image file, or zeros or random
 data to wipe a disk) and *Output* (disk, image file, or nothing for a
 read test) and press *Start*. It opens reading a disk into an image file,
-which changes no disk. Writing a disk asks for confirmation, naming the
+which changes no disk; by default only the partitions' used space is
+read, with the disk's volumes locked meanwhile. Writing a disk asks for confirmation, naming the
 disk, its size and drive letters.
 
 ![The confirmation before overwriting a disk](docs/images/gui-confirm.png)
@@ -100,8 +101,8 @@ disk, its size and drive letters.
 
 Either gives `build\dd.exe` and `build\dd-gui.exe`. Needs Visual Studio or
 its Build Tools with the C++ workload; liblzma is built from
-`third_party/xz`, nothing is downloaded. `tests\run-all.ps1`, elevated,
-runs the suites in `tests\` on virtual disks it creates. See
+`third_party/xz`, nothing is downloaded. `tests\run-all.ps1` (it asks
+for elevation) runs the suites in `tests\` on virtual disks it creates. See
 [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Credits

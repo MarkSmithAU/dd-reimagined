@@ -43,6 +43,11 @@ systems are mapped first, decompressing the parts they need):
 
     dd if=card.img.xz of=small.img.xz --sparse-read
 
+Time a sparse read of the card in E: without writing anything, and check
+that what was read matches its file systems' used space:
+
+    dd id=E: of=/dev/null --fit --sparse-read --io-stats
+
 Ordinary GNU dd jobs:
 
     dd if=/dev/zero of=blank.img bs=1M count=64
@@ -132,7 +137,6 @@ Disks and safety ([disks-and-safety.md](disks-and-safety.md)):
 | `--force-dismount` | dismount output volumes despite open files, which their programs lose |
 | `--lock-input` | lock the volumes of `if=` (disk or volume) while reading; they stay mounted. Fails while files are open |
 | `--keep-letters` | do not remove locked volumes' drive letters (by default removed, then put back) |
-| `--io-stats` | report every read of `if=` at the device: reads, bytes, time, bytes read twice and, with `--sparse-read`, free space read and space in use missed; ends with a check that it adds up |
 
 Partitions, compression, hashes and sparse reading
 ([images.md](images.md)):
@@ -143,6 +147,7 @@ Partitions, compression, hashes and sparse reading
 | `--fit` | copy only to the end of the last partition, refuse if that does not fit, rebuild a GPT's backup at the end |
 | `--sparse-read` | read only space the file systems use; write free space as zeros |
 | `--allow-unclean` | with `--sparse-read`, also map uncleanly unmounted file systems, conservatively |
+| `--io-stats` | report every read of `if=` at the device: reads, bytes, time, bytes read twice and, with `--sparse-read`, free space read and space in use missed; ends with a check that it adds up |
 | `--xz[=LEVEL]` | compress output at level 0-9 (default 9); automatic for `of=*.xz` |
 | `--xz-memory=SIZE` | memory limit for compression and decompression together |
 | `--no-xz` | never compress or decompress |
