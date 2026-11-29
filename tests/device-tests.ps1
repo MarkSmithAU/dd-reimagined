@@ -1,8 +1,9 @@
 # Raw device tests for dd.exe.  Asks for elevation.  Creates a 64 MB
 # VHDX, attaches it, and only ever writes to that virtual disk.
-#   powershell -ExecutionPolicy Bypass -File tests\device-tests.ps1 [-DD build\dd.exe]
+#   powershell -ExecutionPolicy Bypass -File tests\device-tests.ps1 [-DD build\dd.exe] [-Letter X]
 param(
-    [string]$DD = (Join-Path $PSScriptRoot '..\build\dd.exe')
+    [string]$DD = (Join-Path $PSScriptRoot '..\build\dd.exe'),
+    [string]$Letter = 'X'           # the test volume's drive letter, if free
 )
 
 . (Join-Path $PSScriptRoot 'admin.ps1')
@@ -14,8 +15,14 @@ $DD = (Resolve-Path $DD).Path
 $work = Join-Path ([IO.Path]::GetTempPath()) ("dddev-" + [Guid]::NewGuid())
 New-Item -ItemType Directory $work | Out-Null
 $vhd = Join-Path $work 'test.vhdx'
-$used = (Get-PSDrive -PSProvider FileSystem).Name
-$letter = [string]((68..90 | ForEach-Object { [char]$_ } | Where-Object { $used -notcontains [string]$_ }) | Select-Object -Last 1)
+# Elevated, the network drives mapped in the user's own session are not
+# seen, but Windows will not give their letters to the test volume; the
+# persistent ones are listed in HKCU\Network.  -Letter if free, else the
+# last letter free, Y: and Z: (often network drives) only as a last resort.
+$used = @((Get-PSDrive -PSProvider FileSystem).Name) + @(Get-ChildItem HKCU:\Network -ErrorAction SilentlyContinue | ForEach-Object PSChildName)
+$free = @(68..88 | ForEach-Object { [string][char]$_ }) + 'Y', 'Z' | Where-Object { $used -notcontains $_ }
+$letter = if ($free -contains $Letter.TrimEnd(':').ToUpper()) { $Letter.TrimEnd(':').ToUpper() } else { @($free | Where-Object { $_ -notin 'Y', 'Z' })[-1] }
+if (-not $letter) { $letter = $free[0] }
 $script:failures = 0
 $script:count = 0
 $size = 64MB

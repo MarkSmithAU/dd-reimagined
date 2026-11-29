@@ -140,7 +140,8 @@ try {
     [IO.File]::WriteAllBytes($imgFile, $img)
     $imgHash = (Get-FileHash $imgFile).Hash
 
-    $others = @(Get-Disk | Where-Object { $_.BusType -ne 'File Backed Virtual' -and -not $_.IsBoot } | ForEach-Object Number)
+    # (not a card reader's empty slot: no medium, nothing to read or protect)
+    $others = @(Get-Disk | Where-Object { $_.BusType -ne 'File Backed Virtual' -and -not $_.IsBoot -and $_.Size -gt 0 } | ForEach-Object Number)
     $before = @{}
     foreach ($o in $others) { $before[$o] = Head $o }
 
