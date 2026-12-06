@@ -3,7 +3,7 @@
 [README.md](README.md) describes what the programs do; [CHANGES.md](CHANGES.md)
 has the release notes. This file is for contributors: code layout, engine
 API, building, testing, releasing, design decisions and open items. It
-describes release 1.0.3.
+describes release 1.0.4.
 
 ## Background
 
@@ -99,7 +99,7 @@ compiled from `third_party/xz`.
 | sparse-tests | 87 | fixtures | ext2/3/4 against dumpe2fs's free list, journal recovery, damage, MBR, overlap, the space after the partitions, options, --io-stats; .xz mapped in memory and streamed, hash files; NTFS against Windows' bitmap; swap |
 | sparse-device-tests | 43 | admin (asks), fixtures | Windows-formatted FAT12/16/32, exFAT, NTFS plus ext4 on one VHDX: read, written back, chkdsk, file hashes; dirty bits; mounted volumes |
 
-`tests\run-all.ps1` runs all ten suites, one line each. For 1.0.3 it
+`tests\run-all.ps1` runs all ten suites, one line each. For 1.0.4 it
 passed 475 of 475 in about three minutes. gui-race-test adds a check per
 physical disk other than the boot disk (a card reader's empty slot is
 left out). Run from an unelevated prompt, run-all and each admin suite
