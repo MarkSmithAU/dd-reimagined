@@ -14,7 +14,7 @@ If you cannot agree with the above, do not use it.
 
 ## About
 
-Version 1.0.3. A C rewrite of John Newbigin's dd for Windows 0.6beta3. It
+Version 1.0.4. A C rewrite of John Newbigin's dd for Windows 0.6beta3. It
 behaves like GNU dd, keeps 0.6's Windows extras (`--list`, `id=`/`od=`,
 `--filter`, `dd-<filter>.exe` naming) and adds a graphical front end and
 the features below.
@@ -26,7 +26,7 @@ the features below.
 - **Requirements:** Windows 7 or later, x64. Disk access needs an elevated
   prompt; dd-gui.exe asks for one itself.
 - **Licence:** GPL version 2 or later ([COPYING.txt](COPYING.txt)); liblzma
-  from XZ Utils 5.8.4 is under the BSD Zero Clause License.
+  from XZ Utils 5.8.5 is under the BSD Zero Clause License.
 - **Release notes:** [CHANGES.md](CHANGES.md).
 
 ## Features

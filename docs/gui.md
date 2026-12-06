@@ -195,7 +195,7 @@ reach, so overwriting does not guarantee erasing everything they held.
 - **Drag and drop:** a dropped image file becomes the input; when reading
   a disk into an image, it switches to writing the image to a disk.
 - **Idle priority:** dd-gui.exe uses only CPU time nothing else wants.
-- **Version:** in the title bar (`dd reimagined for Windows 1.0.3`).
+- **Version:** in the title bar (`dd reimagined for Windows 1.0.4`).
   *About dd reimagined for Windows*, in the window menu (the icon at top
   left, or Alt+Space), gives the version, copyright and licences.
 

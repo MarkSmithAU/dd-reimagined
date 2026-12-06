@@ -1,13 +1,13 @@
 cmake_minimum_required(VERSION 3.20)
 # The version itself is set in include/dd_version.h; keep this in step.
-project(dd_windows VERSION 1.0.3 LANGUAGES C)
+project(dd_windows VERSION 1.0.4 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 # A single self-contained dd.exe, as 0.6 was.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-# liblzma from XZ Utils 5.8.4 (third_party/xz, see README.dd.md), for .xz
+# liblzma from XZ Utils 5.8.5 (third_party/xz, see README.dd.md), for .xz
 # images.  The defines are the ones XZ Utils' own CMake build uses on x64.
 file(GLOB_RECURSE LZMA_SOURCES CONFIGURE_DEPENDS third_party/xz/src/*.c)
 add_library(lzma STATIC ${LZMA_SOURCES})
