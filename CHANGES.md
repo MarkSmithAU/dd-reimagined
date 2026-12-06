@@ -32,6 +32,11 @@
     the other.
   - With *Only used space*, an uncompressed image file is written as a
     sparse file (`conv=sparse`), so free space takes no room.
+- **liblzma updated to XZ Utils 5.8.5**, which has security fixes. Among
+  them: a rare LZMA2 encoder bug that could write a corrupt `.xz` file
+  (GHSA-vhhh-g38j-pr8q), and, in the multithreaded decoder, a double free
+  when initialization fails and a leak of a mutex and condition variable
+  each time a decoder is freed.
 
 ## 1.0.2 (2026-11-14)
 

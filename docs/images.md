@@ -26,7 +26,7 @@ skipped blocks read back as zeros.
 
 ## Compressed images (.xz)
 
-dd uses liblzma from XZ Utils 5.8.4.
+dd uses liblzma from XZ Utils 5.8.5.
 
 - `--xz[=LEVEL]` compresses the output with multithreaded LZMA2, level 9
   by default, as does an `of=` ending in `.xz`. An .xz input is

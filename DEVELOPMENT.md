@@ -39,7 +39,7 @@ one copy engine shared by the command line and the GUI.
                           comctl6, per-monitor v2 DPI)
     gui/make-icon.py      draws dd.ico, the giraffe (16-256 px); needs Python, Pillow
                           and numpy; not part of the build
-    third_party/xz/       liblzma from XZ Utils 5.8.4, signature-verified; see README.dd.md
+    third_party/xz/       liblzma from XZ Utils 5.8.5, signature-verified; see README.dd.md
     tests/                PowerShell test suites (below); regenerate-fixtures.ps1
                           generates tests/fixtures, which is not in the source tree;
                           admin.ps1: asking for elevation, pausing AutoPlay;

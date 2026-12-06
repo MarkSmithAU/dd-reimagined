@@ -26,7 +26,7 @@ the features below.
 - **Requirements:** Windows 7 or later, x64. Disk access needs an elevated
   prompt; dd-gui.exe asks for one itself.
 - **Licence:** GPL version 2 or later ([COPYING.txt](COPYING.txt)); liblzma
-  from XZ Utils 5.8.4 is under the BSD Zero Clause License.
+  from XZ Utils 5.8.5 is under the BSD Zero Clause License.
 - **Release notes:** [CHANGES.md](CHANGES.md).
 
 ## Features
